@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FlashZip Player</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #14161a; color: #e8eaed; font: 14px/1.5 -apple-system, "Segoe UI", Roboto, sans-serif; }
+  #app { display: flex; height: 100%; }
+  #side { width: 320px; min-width: 260px; background: #1a1d23; border-right: 1px solid #2c3038; display: flex; flex-direction: column; }
+  #side h1 { font-size: 16px; margin: 0; padding: 14px 14px 6px; }
+  #add { padding: 8px 14px 12px; border-bottom: 1px solid #2c3038; }
+  #add input { width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid #3d4452; background: #101216; color: inherit; font: inherit; }
+  #add .row { display: flex; gap: 8px; margin-top: 8px; }
+  button { font: inherit; color: inherit; background: #2f3541; border: 1px solid #3d4452; border-radius: 8px; padding: 6px 10px; cursor: pointer; }
+  button:hover { background: #3a4150; }
+  button:disabled { opacity: .5; cursor: default; }
+  button.primary { background: #3b6df0; border-color: #3b6df0; flex: 1; }
+  button.primary:hover { background: #2f5cd6; }
+  button.danger:hover { background: #7a2b2b; border-color: #a33; }
+  #hint { font-size: 12px; color: #9aa0a6; margin-top: 6px; }
+  #status { font-size: 12px; margin-top: 6px; min-height: 18px; color: #8ab4f8; word-break: break-word; }
+  #status.err { color: #ffb4b4; }
+  #list { flex: 1; overflow: auto; padding: 6px 8px 14px; }
+  .game { padding: 8px 10px; border-radius: 10px; margin: 4px 0; border: 1px solid transparent; }
+  .game:hover { background: #20242c; }
+  .game.active { background: #1b2438; border-color: #3b6df0; }
+  .game .t { font-weight: 600; word-break: break-word; cursor: pointer; }
+  .game .m { font-size: 12px; color: #9aa0a6; }
+  .game .btns { display: flex; gap: 6px; margin-top: 6px; }
+  .game .btns button { padding: 3px 9px; font-size: 12px; }
+  .game input.rn { width: 100%; padding: 4px 8px; border-radius: 6px; border: 1px solid #3b6df0; background: #101216; color: inherit; font: inherit; }
+  #empty { color: #9aa0a6; padding: 18px 10px; text-align: center; }
+  #main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  #bar { height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 14px; border-bottom: 1px solid #2c3038; background: #1d2026; }
+  #title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  #stage { flex: 1; position: relative; }
+  #game { position: absolute; inset: 0; }
+  #welcome { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; color: #9aa0a6; padding: 24px; }
+  #welcome.over { background: #1b2438; }
+  #msg { position: absolute; left: 0; right: 0; bottom: 0; padding: 8px 14px; background: #2a1d1d; color: #ffb4b4; display: none; font-size: 13px; white-space: pre-wrap; z-index: 6; }
+  #loading { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; background: #14161aee; z-index: 5; }
+  #logPanel { position: absolute; left: 0; right: 0; bottom: 0; height: 45%; background: #101216f2; border-top: 1px solid #3d4452; z-index: 8; display: none; flex-direction: column; }
+  #logPanel .hd { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: 1px solid #2c3038; flex-wrap: wrap; }
+  #logPanel .hd b { margin-right: auto; }
+  #logPanel .hd button { padding: 3px 9px; font-size: 12px; }
+  #logBody { flex: 1; overflow: auto; padding: 8px 12px; font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; word-break: break-word; }
+  #logBody .e { color: #ffb4b4; } #logBody .w { color: #f5d98a; } #logBody .i { color: #9aa0a6; }
+  #logPath { font-size: 11px; color: #9aa0a6; padding: 0 12px 6px; }
+  #badge { background: #c0392b; color: #fff; border-radius: 10px; padding: 0 7px; font-size: 11px; margin-left: 4px; }
+  a.link { color: #8ab4f8; }
+  .modal { position: fixed; inset: 0; background: #000b; z-index: 50; display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .mbox { position: relative; background: #1d2026; border: 1px solid #3d4452; border-radius: 16px; width: 100%; max-width: 620px; max-height: 92vh; overflow: auto; padding: 22px 26px 24px; box-shadow: 0 20px 60px #000a; }
+  .mbox h2 { margin: 0 0 4px; font-size: 20px; }
+  .mbox p.sub { margin: 0 0 14px; color: #9aa0a6; }
+  .mx { position: absolute; top: 10px; right: 12px; background: transparent; border: none; font-size: 20px; color: #9aa0a6; padding: 4px 8px; }
+  .mx:hover { color: #fff; background: transparent; }
+  .mstep { display: flex; gap: 12px; margin: 14px 0; }
+  .mstep .n { flex: none; width: 28px; height: 28px; border-radius: 50%; background: #3b6df0; color: #fff; font-weight: 700; text-align: center; line-height: 28px; }
+  .mstep .b { flex: 1; font-size: 14.5px; line-height: 1.6; }
+  .mstep kbd { background: #2f3541; border: 1px solid #3d4452; border-radius: 5px; padding: 0 6px; font: 12.5px ui-monospace, Menlo, Consolas, monospace; }
+  a.bm { display: inline-block; background: #3b6df0; color: #fff; text-decoration: none; font-weight: 700; border-radius: 10px; padding: 10px 18px; cursor: grab; margin: 8px 0 2px; border: 3px dashed #fff; outline: 3px solid #3b6df0; }
+  .mnote { background: #2a2418; border: 1px solid #5a4a22; color: #f0d9a0; border-radius: 10px; padding: 8px 12px; font-size: 13px; margin-top: 12px; }
+  .mfoot { display: flex; gap: 10px; margin-top: 16px; justify-content: flex-end; flex-wrap: wrap; }
+  .helpbtn { margin-top: 6px; font-size: 12px; padding: 3px 10px; }
+  .hidden { display: none !important; }
+  input[type=file] { display: none; }
+</style>
+</head>
+<body>
+<div id="app">
+  <aside id="side">
+    <h1>FlashZip Player</h1>
+    <div id="add">
+      <input id="url" type="text" placeholder="Dán link game từ flashmuseum.net…" spellcheck="false" autocomplete="off">
+      <div class="row">
+        <button id="btnImport" class="primary">Tải về &amp; chơi</button>
+        <button id="btnPick" title="Thêm file zip có sẵn trong máy">Thêm zip…</button>
+      </div>
+      <div id="hint">Ví dụ: https://flashmuseum.net/game/ballerina-perfect-dress-up-e3j/</div>
+      <div id="status"></div>
+      <div class="hint2" style="font-size:12px;margin-top:4px"><a class="link" href="#" id="openManual">Không tải được? Xem cách tải thủ công</a></div>
+    </div>
+    <div id="list"></div>
+  </aside>
+  <section id="main">
+    <div id="bar">
+      <div id="title">Chọn một game bên trái</div>
+      <button id="btnLog" title="Xem nhật ký lỗi">Nhật ký lỗi<span id="badge" class="hidden">0</span></button>
+      <a class="link" href="/huong-dan.html" target="_blank" style="font-size:13px">Hướng dẫn</a>
+      <button id="btnFull" class="hidden">Toàn màn hình</button>
+    </div>
+    <div id="stage">
+      <div id="game"></div>
+      <div id="welcome"><div><div style="font-size:18px;margin-bottom:6px">Dán link FlashMuseum để tải game về máy</div><div>Hoặc thả file .zip vào cửa sổ này để thêm vào thư viện.</div></div></div>
+      <div id="loading">Đang tải game…</div>
+      <div id="msg"></div>
+      <div id="logPanel">
+        <div class="hd"><b>Nhật ký lỗi</b>
+          <button id="logCopy" class="primary" style="flex:none">Sao chép báo cáo lỗi</button>
+          <button id="logSave">Tải file log</button>
+          <button id="logClear">Xóa</button>
+          <button id="logClose">Đóng</button></div>
+        <div id="logPath"></div>
+        <div id="logBody"></div>
+      </div>
+    </div>
+  </section>
+</div>
+<div id="manual" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="mTitle">
+  <div class="mbox">
+    <button class="mx" id="mClose" title="Đóng">✕</button>
+    <h2 id="mTitle">Tải game thủ công</h2>
+    <p class="sub">Dùng khi nút “Tải về &amp; chơi” báo lỗi. Chỉ cần chuẩn bị 1 lần, những lần sau chỉ còn bước 3–4.</p>
+    <div class="mstep"><div class="n">1</div><div class="b"><b>Bật thanh dấu trang</b> của trình duyệt.<br>
+      Chrome: <kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> (Mac) hoặc <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> (Windows).<br>
+      Safari: menu <b>Hiển thị</b> → <b>Hiện thanh Yêu thích</b>.</div></div>
+    <div class="mstep"><div class="n">2</div><div class="b"><b>Kéo nút xanh này lên thanh dấu trang</b> (nhấn giữ chuột, kéo, rồi thả):<br>
+      <a id="bm" class="bm" href="#">⬇ Tải game FlashMuseum</a></div></div>
+    <div class="mstep"><div class="n">3</div><div class="b"><b>Mở trang game</b> trên <a class="link" href="https://flashmuseum.net/" target="_blank" rel="noopener">flashmuseum.net</a>, rồi <b>bấm vào dấu trang</b> “Tải game FlashMuseum” vừa tạo. Đợi vài giây, trình duyệt sẽ tải về một file <code>.zip</code> mang tên game (thường nằm trong thư mục Tải xuống / Downloads).</div></div>
+    <div class="mstep"><div class="n">4</div><div class="b"><b>Quay lại đây</b> và bấm nút <b>Chọn file zip vừa tải…</b> bên dưới, hoặc kéo file zip thả vào cửa sổ chương trình. Game sẽ được lưu và tự chạy.</div></div>
+    <div id="mElectron" class="mnote hidden" style="background:#1b2438;border-color:#3b6df0;color:#cfe0ff">Bạn đang dùng ứng dụng, còn thanh dấu trang nằm trong trình duyệt (Chrome/Safari). Hãy bấm <b>Mở trong trình duyệt</b> để làm bước 1–3 ở đó, rồi quay lại ứng dụng và chọn file zip ở bước 4.
+      <div style="margin-top:8px"><button id="mOpenBrowser" class="primary">Mở trong trình duyệt</button></div></div>
+    <div class="mnote">Nếu bấm dấu trang mà không có gì xảy ra hoặc hiện thông báo: hãy chắc chắn bạn đang ở <b>trang của một game cụ thể</b>, không phải trang chủ. Vẫn lỗi thì bấm <b>Nhật ký lỗi</b> → <b>Sao chép báo cáo lỗi</b> và gửi cho người hỗ trợ.</div>
+    <div class="mfoot"><button id="mClose2">Đóng</button><button id="mPick" class="primary" style="flex:none">Chọn file zip vừa tải…</button></div>
+  </div>
+</div>
+<input id="file" type="file" accept=".zip">
+
+<script src="jszip.min.js"></script>
+<script>
+window.RufflePlayer = { config: { autoplay: "on", unmuteOverlay: "hidden", letterbox: "on", splashScreen: false, contextMenu: "off" } };
+</script>
+<script src="ruffle/ruffle.js"></script>
+<script>
+/* ============ Nhật ký lỗi ============ */
+const LOG = { items: [], pending: [], max: 500 };
+function cleanArgs(args) {
+  const a = Array.from(args); let first = a.shift();
+  if (typeof first === "string" && first.includes("%c")) {          // Ruffle ghi log dạng "%cERROR%c ..." kèm CSS
+    const n = (first.match(/%c/g) || []).length; first = first.replace(/%c/g, ""); a.splice(0, n);
+  }
+  return [first, ...a].map(x => x instanceof Error ? (x.stack || x.message) : (typeof x === "object" ? (() => { try { return JSON.stringify(x); } catch { return String(x); } })() : String(x))).join(" ").trim();
+}
+function addLog(level, msg, sendToServer = true) {
+  msg = String(msg).slice(0, 2000);
+  const key = level + "|" + msg, now = new Date();
+  const dup = LOG.items.find(i => i.key === key);
+  if (dup) { dup.count++; dup.t = now; }
+  else { LOG.items.push({ key, level, msg, t: now, count: 1 }); if (LOG.items.length > LOG.max) LOG.items.shift(); if (sendToServer) LOG.pending.push({ level, msg }); }
+  updateBadge(); const lp = document.getElementById("logPanel"); if (lp && lp.style.display === "flex" && typeof renderLog === "function") renderLog();
+}
+function updateBadge() {
+  const n = LOG.items.filter(i => i.level === "error").reduce((s, i) => s + i.count, 0);
+  const b = document.getElementById("badge"); if (!b) return; b.textContent = n; b.classList.toggle("hidden", n === 0);
+}
+setInterval(() => {
+  if (!LOG.pending.length) return; const entries = LOG.pending.splice(0, 50);
+  _fetchRaw("/api/log", { method: "POST", headers: { "X-FlashZip": "1", "Content-Type": "application/json" }, body: JSON.stringify({ entries }) }).catch(() => {});
+}, 1500);
+const _fetchRaw = window.fetch.bind(window);
+["error", "warn"].forEach(k => { const o = console[k].bind(console); console[k] = (...a) => { o(...a); try { const m = cleanArgs(a); if (m && !/AudioContext was not allowed|GL Driver Message/.test(m)) addLog(k, m); } catch {} }; });
+window.addEventListener("error", e => addLog("error", `${e.message} (${(e.filename || "").split("/").pop()}:${e.lineno})`));
+window.addEventListener("unhandledrejection", e => addLog("error", "Promise lỗi: " + ((e.reason && (e.reason.stack || e.reason.message)) || e.reason)));
+
+/* ============ Hệ thống file ảo (nội dung zip) ============ */
+const VFS = new Map(), KNOWN_HOSTS = new Set(), blobUrlCache = new Map();
+const NOISE_HOSTS = /(^|\.)(google-analytics\.com|googletagmanager\.com|doubleclick\.net)$/i;
+const MIME = { swf: "application/x-shockwave-flash", xml: "text/xml", json: "application/json", png: "image/png",
+  jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", mp3: "audio/mpeg", txt: "text/plain", html: "text/html", js: "text/javascript" };
+const mimeOf = p => MIME[(p.split(".").pop() || "").toLowerCase()] || "application/octet-stream";
+function keyOf(u) {
+  let url; try { url = new URL(u, document.baseURI); } catch { return null; }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+  let p; try { p = decodeURIComponent(url.pathname); } catch { p = url.pathname; }
+  return { host: url.hostname.toLowerCase(), key: url.hostname.toLowerCase() + p };
+}
+async function vfsBlob(rec) { const d = rec.blob || await rec.entry.async("blob"); return d.slice(0, d.size, rec.type); }
+function withUrl(resp, u) { Object.defineProperty(resp, "url", { value: new URL(u, document.baseURI).href }); return resp; }
+async function vfsResponse(u) {
+  const k = keyOf(u); if (!k) return null;
+  const rec = VFS.get(k.key);
+  if (rec) return withUrl(new Response(await vfsBlob(rec), { status: 200, headers: { "content-type": rec.type } }), u);
+  if (KNOWN_HOSTS.has(k.host) || NOISE_HOSTS.test(k.host))   // endpoint đã chết (tracking...) -> trả rỗng
+    return withUrl(new Response("", { status: 200, headers: { "content-type": "text/plain" } }), u);
+  return null;
+}
+const _fetch = _fetchRaw;
+window.fetch = async (input, init) => {
+  const u = typeof input === "string" ? input : (input && input.url) || String(input);
+  const r = await vfsResponse(u); if (r) return r;
+  try { const resp = await _fetch(input, init); if (!resp.ok && !/^\/api\//.test(new URL(u, document.baseURI).pathname)) addLog("warn", `HTTP ${resp.status}: ${u}`); return resp; }
+  catch (e) { addLog("error", `Request thất bại: ${u} (${e.message})`); throw e; }
+};
+const _xhrOpen = XMLHttpRequest.prototype.open;
+XMLHttpRequest.prototype.open = function (m, u, ...rest) {
+  const k = keyOf(String(u));
+  if (k && VFS.has(k.key) && blobUrlCache.has(k.key)) return _xhrOpen.call(this, m, blobUrlCache.get(k.key), ...rest);
+  if (k && KNOWN_HOSTS.has(k.host)) return _xhrOpen.call(this, m, "data:text/plain,", ...rest);
+  return _xhrOpen.call(this, m, u, ...rest);
+};
+
+/* ============ Tiện ích ============ */
+const $ = id => document.getElementById(id);
+const H = { "X-FlashZip": "1" };
+function showMsg(t) { const m = $("msg"); m.textContent = t; m.style.display = t ? "block" : "none"; }
+function setStatus(t, err, help) {
+  const s = $("status"); s.textContent = t || ""; s.className = err ? "err" : "";
+  if (help) { const b = document.createElement("button"); b.className = "helpbtn"; b.textContent = "Xem cách tải thủ công"; b.onclick = openManual; s.append(document.createElement("br"), b); }
+}
+async function api(path, opts = {}) {
+  const r = await _fetch(path, { ...opts, headers: { ...H, ...(opts.headers || {}) } });
+  let data = null; try { data = await r.json(); } catch {}
+  if (!r.ok) throw new Error((data && data.error) || `Lỗi ${r.status}`);
+  return data;
+}
+const fmtSize = n => n > 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
+
+/* ============ Thư viện ============ */
+let games = [], activeId = null, player = null;
+async function refresh() {
+  games = await api("/api/games");
+  const list = $("list"); list.innerHTML = "";
+  if (!games.length) { list.innerHTML = '<div id="empty">Thư viện đang trống.<br>Dán link FlashMuseum ở trên để thêm game.</div>'; return; }
+  for (const g of games) {
+    const d = document.createElement("div"); d.className = "game" + (g.id === activeId ? " active" : "");
+    const t = document.createElement("div"); t.className = "t"; t.textContent = g.title; t.onclick = () => play(g.id);
+    const m = document.createElement("div"); m.className = "m"; m.textContent = `${g.file} · ${fmtSize(g.size)}`;
+    const b = document.createElement("div"); b.className = "btns";
+    const bp = mk("Chơi", () => play(g.id)), br = mk("Đổi tên", () => rename(g, d, t)), bd = mk("Xóa", () => del(g)); bd.classList.add("danger");
+    b.append(bp, br, bd); d.append(t, m, b); list.append(d);
+  }
+}
+function mk(label, fn) { const b = document.createElement("button"); b.textContent = label; b.onclick = fn; return b; }
+function rename(g, row, titleEl) {
+  const inp = document.createElement("input"); inp.className = "rn"; inp.value = g.title;
+  titleEl.replaceWith(inp); inp.focus(); inp.select();
+  let done = false;
+  const finish = async ok => {
+    if (done) return; done = true;
+    if (ok && inp.value.trim() && inp.value.trim() !== g.title) {
+      try { await api(`/api/games/${g.id}`, { method: "PATCH", body: JSON.stringify({ title: inp.value.trim() }) });
+            if (g.id === activeId) $("title").textContent = inp.value.trim(); setStatus("Đã đổi tên."); }
+      catch (e) { setStatus(e.message, true); }
+    }
+    refresh();
+  };
+  inp.onkeydown = e => { if (e.key === "Enter") finish(true); else if (e.key === "Escape") finish(false); };
+  inp.onblur = () => finish(true);
+}
+async function del(g) {
+  if (!confirm(`Xóa "${g.title}" khỏi thư viện?\nFile ${g.file} sẽ bị xóa khỏi máy.`)) return;
+  try {
+    await api(`/api/games/${g.id}`, { method: "DELETE" });
+    if (g.id === activeId) stopGame();
+    setStatus("Đã xóa."); await refresh();
+  } catch (e) { setStatus(e.message, true); }
+}
+
+/* ============ Chạy game ============ */
+function stopGame() {
+  if (player) { try { player.remove(); } catch {} player = null; }
+  VFS.clear(); KNOWN_HOSTS.clear();
+  blobUrlCache.forEach(u => URL.revokeObjectURL(u)); blobUrlCache.clear();
+  $("game").innerHTML = ""; activeId = null;
+  $("welcome").classList.remove("hidden"); $("btnFull").classList.add("hidden"); $("title").textContent = "Chọn một game bên trái";
+  document.title = "FlashZip Player";
+}
+async function play(id) {
+  const g = games.find(x => x.id === id); if (!g) return;
+  showMsg(""); $("loading").style.display = "flex";
+  try {
+    stopGame(); activeId = id;
+    const r = await _fetch(`/api/games/${id}/zip`);
+    if (!r.ok) throw new Error("Không đọc được file zip trong thư viện.");
+    const zip = await JSZip.loadAsync(await r.blob());
+    const swfs = [];
+    zip.forEach((path, entry) => {
+      if (entry.dir) return;
+      let key; const m = /^content\/([^/]+)\/(.*)$/.exec(path);
+      if (m) { key = m[1].toLowerCase() + "/" + m[2]; KNOWN_HOSTS.add(m[1].toLowerCase()); }
+      else if (path === "content.json") return;
+      else { key = "local.game/" + path; KNOWN_HOSTS.add("local.game"); }
+      VFS.set(key, { entry, type: mimeOf(path) });
+      if (/\.swf$/i.test(path)) swfs.push({ key, size: (entry._data && entry._data.uncompressedSize) || 0 });
+    });
+    if (!swfs.length) throw new Error("Không tìm thấy file .swf trong zip này.");
+    swfs.sort((a, b) => b.size - a.size);            // game chính = .swf lớn nhất
+    addLog("info", `Mở "${g.title}": ${VFS.size} file trong zip, ${KNOWN_HOSTS.size} host (${[...KNOWN_HOSTS].join(", ")}); SWF chính = ${swfs[0].key} (${swfs[0].size} bytes)`);
+    for (const [k, rec] of VFS)                        // XHR đồng bộ (hiếm): tạo sẵn blob URL cho file nhỏ
+      if (rec.entry && rec.entry._data && rec.entry._data.uncompressedSize < 2e6) { try { blobUrlCache.set(k, URL.createObjectURL(await vfsBlob(rec))); } catch {} }
+    player = window.RufflePlayer.newest().createPlayer();
+    player.style.width = "100%"; player.style.height = "100%";
+    $("game").appendChild(player);
+    $("welcome").classList.add("hidden"); $("btnFull").classList.remove("hidden");
+    $("title").textContent = g.title; document.title = g.title + " – FlashZip Player";
+    player.load("http://" + swfs[0].key);
+    await refresh();
+  } catch (e) { addLog("error", "Không mở được game: " + (e.stack || e.message || e)); showMsg("Lỗi: " + (e.message || e) + "\nBấm \"Nhật ký lỗi\" để xem chi tiết."); stopGame(); }
+  finally { $("loading").style.display = "none"; }
+}
+
+/* ============ Thêm game ============ */
+async function importUrl() {
+  const u = $("url").value.trim(); if (!u) return;
+  $("btnImport").disabled = true; setStatus("Đang tải game về máy… (có thể mất vài chục giây)");
+  try {
+    const r = await api("/api/import", { method: "POST", body: JSON.stringify({ url: u }) });
+    $("url").value = ""; setStatus(r.already ? "Game này đã có trong thư viện." : `Đã lưu: ${r.game.file}`);
+    await refresh(); await play(r.game.id);
+  } catch (e) { setStatus(e.message, true, true); addLog("error", "Tải game thất bại: " + e.message); }
+  finally { $("btnImport").disabled = false; }
+}
+async function addFile(f) {
+  if (!f) return;
+  if (!/\.zip$/i.test(f.name)) { setStatus("Chỉ hỗ trợ file .zip", true); return; }
+  setStatus("Đang lưu vào thư viện…");
+  try {
+    const g = await api("/api/upload?name=" + encodeURIComponent(f.name), { method: "POST", body: f, headers: { "Content-Type": "application/octet-stream" } });
+    closeManual(); setStatus(`Đã lưu: ${g.file}`); await refresh(); await play(g.id);
+  } catch (e) { setStatus(e.message, true); addLog("error", "Thêm zip thất bại: " + e.message); }
+}
+$("btnImport").onclick = importUrl;
+$("url").onkeydown = e => { if (e.key === "Enter") importUrl(); };
+$("btnPick").onclick = () => $("file").click();
+$("file").onchange = e => { const f = e.target.files[0]; e.target.value = ""; addFile(f); };
+$("btnFull").onclick = () => { const el = $("game"); (el.requestFullscreen || el.webkitRequestFullscreen).call(el); };
+["dragenter", "dragover"].forEach(t => document.addEventListener(t, e => { e.preventDefault(); $("welcome").classList.add("over"); }));
+["dragleave", "drop"].forEach(t => document.addEventListener(t, e => { e.preventDefault(); $("welcome").classList.remove("over"); }));
+document.addEventListener("drop", e => addFile(e.dataTransfer.files[0]));
+/* ---- popup hướng dẫn tải thủ công ---- */
+const BOOKMARKLET = "(async function(){try{var f=window.FM;if(!f||!f.fileName){alert('H\u00e3y b\u1ea5m n\u00fat n\u00e0y khi \u0111ang \u1edf TRANG GAME tr\u00ean flashmuseum.net');return;}var r=await fetch(f.rootURL.replace(/\\/+$/,'')+'/'+encodeURIComponent(f.fileName));if(!r.ok)throw new Error('HTTP '+r.status);var b=await r.blob();var a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=String(f.title||'game').replace(/[\\\\\\/:*?\"<>|]/g,'').trim()+'.zip';document.body.appendChild(a);a.click();}catch(e){alert('Kh\u00f4ng t\u1ea3i \u0111\u01b0\u1ee3c: '+e.message);}})();";
+$("bm").setAttribute("href", "javascript:" + BOOKMARKLET);
+$("bm").onclick = e => { e.preventDefault(); alert("Đừng bấm nút này ở đây. Hãy KÉO nó lên thanh dấu trang ở trên cùng của trình duyệt."); };
+function openManual(e) { if (e && e.preventDefault) e.preventDefault(); $("manual").classList.remove("hidden"); }
+function closeManual() { $("manual").classList.add("hidden"); }
+$("openManual").onclick = openManual;
+$("mClose").onclick = closeManual; $("mClose2").onclick = closeManual;
+$("manual").onclick = e => { if (e.target === $("manual")) closeManual(); };
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeManual(); });
+$("mPick").onclick = () => { closeManual(); $("file").click(); };
+if (/Electron/i.test(navigator.userAgent)) $("mElectron").classList.remove("hidden");
+$("mOpenBrowser").onclick = () => window.open(location.origin + "/", "_blank");   // Electron mở bằng trình duyệt mặc định
+
+/* ---- bảng nhật ký ---- */
+const pad = n => String(n).padStart(2, "0"), hhmmss = d => `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+function renderLog() {
+  const body = $("logBody"); body.innerHTML = "";
+  if (!LOG.items.length) { body.textContent = "(Chưa có lỗi nào trong phiên này.)"; return; }
+  for (const i of LOG.items) {
+    const d = document.createElement("div"); d.className = i.level === "error" ? "e" : i.level === "warn" ? "w" : "i";
+    d.textContent = `${hhmmss(i.t)} [${i.level.toUpperCase()}] ${i.msg}${i.count > 1 ? `  (x${i.count})` : ""}`; body.append(d);
+  }
+  body.scrollTop = body.scrollHeight;
+}
+async function buildReport() {
+  let srv = { path: "", text: "", version: "" };
+  try { srv = await api("/api/log?tail=200"); } catch (e) { srv.text = "(không đọc được log server: " + e.message + ")"; }
+  const cur = games.find(x => x.id === activeId);
+  return [`=== BÁO CÁO LỖI FlashZip Player v${srv.version} ===`, `Thời gian: ${new Date().toString()}`, `Trình duyệt: ${navigator.userAgent}`,
+    `Game đang mở: ${cur ? cur.title + " (" + cur.file + ")" : "(không)"}`, "", "--- Lỗi trong trình duyệt ---",
+    ...LOG.items.map(i => `${hhmmss(i.t)} [${i.level.toUpperCase()}] ${i.msg}${i.count > 1 ? ` (x${i.count})` : ""}`), "", `--- Log server (${srv.path}) ---`, srv.text].join("\n");
+}
+$("btnLog").onclick = async () => {
+  const p = $("logPanel"); const open = p.style.display === "flex"; p.style.display = open ? "none" : "flex";
+  if (!open) { renderLog(); try { $("logPath").textContent = "File log trên máy: " + (await api("/api/log?tail=1")).path; } catch {} }
+};
+$("logClose").onclick = () => { $("logPanel").style.display = "none"; };
+$("logClear").onclick = async () => { LOG.items = []; updateBadge(); renderLog(); try { await api("/api/log", { method: "DELETE" }); } catch {} };
+$("logCopy").onclick = async () => {
+  const t = await buildReport();
+  try { await navigator.clipboard.writeText(t); setStatus("Đã sao chép báo cáo lỗi. Dán (Cmd+V / Ctrl+V) gửi cho người hỗ trợ."); }
+  catch { const ta = document.createElement("textarea"); ta.value = t; document.body.append(ta); ta.select(); document.execCommand("copy"); ta.remove(); setStatus("Đã sao chép báo cáo lỗi."); }
+};
+$("logSave").onclick = async () => {
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([await buildReport()], { type: "text/plain" }));
+  a.download = "flashzip-log-" + new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-") + ".txt"; document.body.append(a); a.click(); a.remove();
+};
+addLog("info", "Giao diện đã khởi động.", false);
+refresh().catch(e => { setStatus(e.message, true); addLog("error", "Không tải được thư viện: " + e.message); });
+</script>
+</body>
+</html>

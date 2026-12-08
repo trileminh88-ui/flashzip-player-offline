@@ -1,0 +1,10 @@
+FLASHZIP PLAYER - choi game Flash tu FlashMuseum, OFFLINE
+
+BAN DAY DU CO HINH ANH: mo file  HUONG-DAN-SU-DUNG.html  (bam dup, se mo bang trinh duyet).
+
+TOM TAT:
+1. Cai Node.js ban LTS 1 lan: https://nodejs.org
+2. Mac: chuot phai "Chay-Mac.command" > Open > Open.   Windows: bam dup "Chay-Windows.bat".
+3. Dan link game flashmuseum.net vao o tren cung > "Tai ve & choi".
+4. Gap loi: bam "Nhat ky loi" > "Sao chep bao cao loi" va gui cho nguoi ho tro.
+5. Khong tai duoc tu dong: bam dong "Khong tai duoc? Xem cach tai thu cong" duoi o dan link (cua so huong dan hien ra ngay trong chuong trinh).

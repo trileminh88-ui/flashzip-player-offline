@@ -1,0 +1,57 @@
+name: Build macOS DMG
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  dmg:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Smoke test server (API + static files)
+        run: |
+          FLASHZIP_NO_OPEN=1 FLASHZIP_LIBRARY="$RUNNER_TEMP/lib" FLASHZIP_LOGS="$RUNNER_TEMP/logs" node server.js &
+          sleep 2
+          curl -fsS http://127.0.0.1:8787/api/games
+          curl -fsS -o /dev/null http://127.0.0.1:8787/ruffle/ruffle.js
+          curl -fsS -o /dev/null http://127.0.0.1:8787/huong-dan.html
+          kill %1
+
+      - run: npm ci || npm install
+
+      - name: Build DMG (arm64 + x64)
+        run: npm run dist
+
+      - name: Verify signature and list output
+        run: |
+          ls -la dist
+          for dmg in dist/*.dmg; do
+            echo "== $dmg"
+            MNT=$(hdiutil attach "$dmg" -nobrowse -readonly | tail -1 | awk '{ $1=$2=""; sub(/^ +/, ""); print }')
+            codesign --verify --deep --strict "$MNT/FlashZip Player.app" && echo "signature OK"
+            hdiutil detach "$MNT" -quiet
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FlashZip-Player-dmg
+          path: dist/*.dmg
+          if-no-files-found: error
+
+      - name: Attach to GitHub Release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.dmg
