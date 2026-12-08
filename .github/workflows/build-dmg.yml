@@ -31,8 +31,17 @@ jobs:
 
       - run: npm ci || npm install
 
+      - name: Disable Spotlight (avoids "hdiutil detach" busy errors)
+        run: sudo mdutil -a -i off || true
+
       - name: Build DMG (arm64 + x64)
-        run: npm run dist
+        run: |
+          npm run dist || {
+            echo "Build failed once, detaching stale volumes and retrying..."
+            for v in /Volumes/FlashZip*; do hdiutil detach -force "$v" || true; done
+            rm -rf dist
+            npm run dist
+          }
 
       - name: Verify signature and list output
         run: |
