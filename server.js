@@ -25,7 +25,7 @@ const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (
 
 const LOGDIR = path.resolve(process.env.FLASHZIP_LOGS || path.join(ROOT, "logs"));
 const LOGFILE = path.join(LOGDIR, "flashzip.log");
-const VERSION = "1.1";
+const VERSION = "1.1.1";
 fs.mkdirSync(LIB, { recursive: true });
 fs.mkdirSync(LOGDIR, { recursive: true });
 

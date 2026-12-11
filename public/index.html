@@ -131,7 +131,7 @@
 
 <script src="jszip.min.js"></script>
 <script>
-window.RufflePlayer = { config: { autoplay: "on", unmuteOverlay: "hidden", letterbox: "on", splashScreen: false, contextMenu: "off" } };
+window.RufflePlayer = { config: { logLevel: "info", autoplay: "on", unmuteOverlay: "hidden", letterbox: "on", splashScreen: false, contextMenu: "off" } };
 </script>
 <script src="ruffle/ruffle.js"></script>
 <script>
@@ -161,6 +161,7 @@ setInterval(() => {
   _fetchRaw("/api/log", { method: "POST", headers: { "X-FlashZip": "1", "Content-Type": "application/json" }, body: JSON.stringify({ entries }) }).catch(() => {});
 }, 1500);
 const _fetchRaw = window.fetch.bind(window);
+["info", "log", "debug"].forEach(k => { const o = console[k].bind(console); console[k] = (...a) => { o(...a); try { const m = cleanArgs(a); if (m && !/GL Driver Message|AudioContext/.test(m)) addLog("info", "[" + k + "] " + m); } catch {} }; });
 ["error", "warn"].forEach(k => { const o = console[k].bind(console); console[k] = (...a) => { o(...a); try { const m = cleanArgs(a); if (m && !/AudioContext was not allowed|GL Driver Message/.test(m)) addLog(k, m); } catch {} }; });
 window.addEventListener("error", e => addLog("error", `${e.message} (${(e.filename || "").split("/").pop()}:${e.lineno})`));
 window.addEventListener("unhandledrejection", e => addLog("error", "Promise lỗi: " + ((e.reason && (e.reason.stack || e.reason.message)) || e.reason)));
@@ -182,23 +183,35 @@ function withUrl(resp, u) { Object.defineProperty(resp, "url", { value: new URL(
 async function vfsResponse(u) {
   const k = keyOf(u); if (!k) return null;
   const rec = VFS.get(k.key);
-  if (rec) return withUrl(new Response(await vfsBlob(rec), { status: 200, headers: { "content-type": rec.type } }), u);
-  if (KNOWN_HOSTS.has(k.host) || NOISE_HOSTS.test(k.host))   // endpoint đã chết (tracking...) -> trả rỗng
+  if (rec) { addLog("info", `VFS <- ${k.key}`); return withUrl(new Response(await vfsBlob(rec), { status: 200, headers: { "content-type": rec.type } }), u); }
+  if (KNOWN_HOSTS.has(k.host) || NOISE_HOSTS.test(k.host)) {  // endpoint đã chết (tracking...) -> trả rỗng
+    addLog("info", `STUB (rỗng) <- ${k.key}`);
     return withUrl(new Response("", { status: 200, headers: { "content-type": "text/plain" } }), u);
+  }
   return null;
 }
 const _fetch = _fetchRaw;
+const isExternal = u => { try { return new URL(u, document.baseURI).origin !== location.origin; } catch { return false; } };
 window.fetch = async (input, init) => {
   const u = typeof input === "string" ? input : (input && input.url) || String(input);
   const r = await vfsResponse(u); if (r) return r;
+  const ext = isExternal(u); let timer;
+  if (ext) { addLog("warn", `fetch RA MẠNG (không có trong zip): ${u}`); timer = setTimeout(() => addLog("error", `fetch TREO >5s: ${u}`), 5000); }
   try { const resp = await _fetch(input, init); if (!resp.ok && !/^\/api\//.test(new URL(u, document.baseURI).pathname)) addLog("warn", `HTTP ${resp.status}: ${u}`); return resp; }
   catch (e) { addLog("error", `Request thất bại: ${u} (${e.message})`); throw e; }
+  finally { clearTimeout(timer); }
 };
 const _xhrOpen = XMLHttpRequest.prototype.open;
 XMLHttpRequest.prototype.open = function (m, u, ...rest) {
   const k = keyOf(String(u));
-  if (k && VFS.has(k.key) && blobUrlCache.has(k.key)) return _xhrOpen.call(this, m, blobUrlCache.get(k.key), ...rest);
-  if (k && KNOWN_HOSTS.has(k.host)) return _xhrOpen.call(this, m, "data:text/plain,", ...rest);
+  if (k && VFS.has(k.key) && blobUrlCache.has(k.key)) { addLog("info", `XHR VFS <- ${k.key}`); return _xhrOpen.call(this, m, blobUrlCache.get(k.key), ...rest); }
+  if (k && VFS.has(k.key)) addLog("error", `XHR cần file trong zip nhưng chưa có blob URL: ${k.key}`);
+  if (k && KNOWN_HOSTS.has(k.host)) { addLog("info", `XHR STUB (rỗng) <- ${k.key}`); return _xhrOpen.call(this, m, "data:text/plain,", ...rest); }
+  if (isExternal(String(u))) {
+    addLog("warn", `XHR RA MẠNG (không có trong zip): ${u}`);
+    const t = setTimeout(() => addLog("error", `XHR TREO >5s: ${u}`), 5000);
+    this.addEventListener("loadend", () => clearTimeout(t));
+  }
   return _xhrOpen.call(this, m, u, ...rest);
 };
 
@@ -289,8 +302,9 @@ async function play(id) {
     if (!swfs.length) throw new Error("Không tìm thấy file .swf trong zip này.");
     swfs.sort((a, b) => b.size - a.size);            // game chính = .swf lớn nhất
     addLog("info", `Mở "${g.title}": ${VFS.size} file trong zip, ${KNOWN_HOSTS.size} host (${[...KNOWN_HOSTS].join(", ")}); SWF chính = ${swfs[0].key} (${swfs[0].size} bytes)`);
+    addLog("info", "Danh sách file trong zip:\n" + [...VFS].map(([k, r]) => `${k} (${(r.entry && r.entry._data && r.entry._data.uncompressedSize) || "?"} B)`).join("\n"));
     for (const [k, rec] of VFS)                        // XHR đồng bộ (hiếm): tạo sẵn blob URL cho file nhỏ
-      if (rec.entry && rec.entry._data && rec.entry._data.uncompressedSize < 2e6) { try { blobUrlCache.set(k, URL.createObjectURL(await vfsBlob(rec))); } catch {} }
+      if (rec.entry && rec.entry._data && rec.entry._data.uncompressedSize < 4e7) { try { blobUrlCache.set(k, URL.createObjectURL(await vfsBlob(rec))); } catch {} }
     player = window.RufflePlayer.newest().createPlayer();
     player.style.width = "100%"; player.style.height = "100%";
     $("game").appendChild(player);
